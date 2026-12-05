@@ -11,6 +11,7 @@ import threading
 import time
 import webbrowser
 from contextlib import suppress
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
@@ -293,6 +294,71 @@ def _format_age(ts: float) -> str:
     return f"{mins} мин назад"
 
 
+def _ru_plural(n: int, one: str, few: str, many: str) -> str:
+    n100 = abs(n) % 100
+    if 11 <= n100 <= 19:
+        return many
+    n10 = n100 % 10
+    if n10 == 1:
+        return one
+    if 2 <= n10 <= 4:
+        return few
+    return many
+
+
+def _format_campaign_schedule(camp: Any, now_utc: datetime) -> dict[str, Any]:
+    starts_utc = camp.starts_at
+    ends_utc = camp.ends_at
+    if starts_utc.tzinfo is None:
+        starts_utc = starts_utc.replace(tzinfo=timezone.utc)
+    if ends_utc.tzinfo is None:
+        ends_utc = ends_utc.replace(tzinfo=timezone.utc)
+    starts_local = starts_utc.astimezone()
+    ends_local = ends_utc.astimezone()
+    if starts_local.year == ends_local.year:
+        period_text = f"{starts_local:%d.%m} — {ends_local:%d.%m}"
+    else:
+        period_text = f"{starts_local:%d.%m.%Y} — {ends_local:%d.%m.%Y}"
+    period_tooltip = f"С {starts_local:%d.%m.%Y %H:%M} по {ends_local:%d.%m.%Y %H:%M}"
+    base = {
+        "starts_at": starts_local.strftime("%d.%m %H:%M"),
+        "ends_at": ends_local.strftime("%d.%m %H:%M"),
+        "period_text": period_text,
+        "period_tooltip": period_tooltip,
+    }
+
+    if camp.expired or ends_utc <= now_utc:
+        return {**base, "days_left": 0, "time_left_label": "Завершена", "time_left_tone": "muted"}
+
+    if now_utc < starts_utc:
+        sec = max(0, int((starts_utc - now_utc).total_seconds()))
+        days = sec // 86400
+        hours = (sec % 86400) // 3600
+        mins = max(1, (sec % 3600) // 60)
+        if days >= 1:
+            label = f"Старт через {days} {_ru_plural(days, 'день', 'дня', 'дней')}"
+        elif hours >= 1:
+            label = f"Старт через {hours} ч"
+        else:
+            label = f"Старт через {mins} мин"
+        return {**base, "days_left": days, "time_left_label": label, "time_left_tone": "info"}
+
+    sec = max(0, int((ends_utc - now_utc).total_seconds()))
+    days = sec // 86400
+    hours = (sec % 86400) // 3600
+    mins = max(1, (sec % 3600) // 60)
+    if days >= 2:
+        label = f"Осталось {days} {_ru_plural(days, 'день', 'дня', 'дней')}"
+        tone = "warn" if days <= 2 else ""
+    elif days == 1:
+        label = f"Остался 1 день {hours} ч" if hours > 0 else "Остался 1 день"
+        tone = "warn"
+    else:
+        label = f"Осталось {hours} ч {mins} мин" if hours > 0 else f"Осталось {mins} мин"
+        tone = "danger"
+    return {**base, "days_left": days, "time_left_label": label, "time_left_tone": tone}
+
+
 class DesktopBridge:
     """Thread-safe JS API exposed to ui/dashboard.html inside WebView2."""
 
@@ -336,6 +402,7 @@ class DesktopBridge:
             if st.online and st.channel_id:
                 for rcid in st.active_campaign_ids:
                     live_radar_camp_ids.setdefault(rcid, set()).add(st.channel_id)
+        now_utc = datetime.now(timezone.utc)
         campaigns_out: list[dict[str, Any]] = []
         for acc_name, worker in list(self.orchestrator.workers.items()):
             for camp in list(worker.inventory):
@@ -395,6 +462,7 @@ class DesktopBridge:
                                 live_count = len(radar_ch_ids)
                                 if live_count == 0 and camp.game.name.lower() in live_open_games:
                                     live_count = 1
+                    sched = _format_campaign_schedule(camp, now_utc)
                     campaigns_out.append(
                         {
                             "account": acc_name,
@@ -416,7 +484,7 @@ class DesktopBridge:
                             "total_drops": int(camp.total_drops),
                             "progress": float(camp.progress),
                             "remaining_minutes": int(camp.remaining_minutes),
-                            "ends_at": camp.ends_at.strftime("%d.%m %H:%M"),
+                            **sched,
                             "drops": drops_list,
                         }
                     )

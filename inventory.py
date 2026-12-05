@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import math
 import re
+from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 from enum import Enum
 from functools import cached_property
@@ -395,12 +396,28 @@ class DropsCampaign:
         box_art = data.get("game", {}).get("boxArtURL") or ""
         self.image_url: URLType = remove_dimensions(URLType(box_art)) if box_art else URLType("")
         now_utc = datetime.now(timezone.utc)
-        self.starts_at: datetime = (
-            timestamp(data["startAt"]) if data.get("startAt") else now_utc - timedelta(minutes=1)
-        )
-        self.ends_at: datetime = (
-            timestamp(data["endAt"]) if data.get("endAt") else now_utc + timedelta(hours=24)
-        )
+        raw_drops = data.get("timeBasedDrops") or []
+        raw_start = data.get("startAt")
+        if not raw_start:
+            drop_starts: list[datetime] = []
+            for dd in raw_drops:
+                if isinstance(dd, dict) and dd.get("startAt"):
+                    with suppress(ValueError, TypeError):
+                        drop_starts.append(timestamp(dd["startAt"]))
+            self.starts_at: datetime = min(drop_starts) if drop_starts else (now_utc - timedelta(minutes=1))
+        else:
+            self.starts_at = timestamp(raw_start)
+
+        raw_end = data.get("endAt")
+        if not raw_end:
+            drop_ends: list[datetime] = []
+            for dd in raw_drops:
+                if isinstance(dd, dict) and dd.get("endAt"):
+                    with suppress(ValueError, TypeError):
+                        drop_ends.append(timestamp(dd["endAt"]))
+            self.ends_at: datetime = max(drop_ends) if drop_ends else (now_utc + timedelta(hours=24))
+        else:
+            self.ends_at = timestamp(raw_end)
         self._valid: bool = data.get("status") != "EXPIRED"
         allowed: JsonType = data.get("allow") or {}
         raw_channels = allowed.get("channels") or []

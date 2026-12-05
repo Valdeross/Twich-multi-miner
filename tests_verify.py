@@ -1980,6 +1980,68 @@ class TestTwitchMultiMiner(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_campaign_period_and_days_left_in_dashboard_state(self) -> None:
+        from gui_dashboard import AsyncLoopThread, DesktopBridge
+
+        orch = MultiAccountOrchestrator(profiles_dir=self.profiles_dir, global_settings=self.gs)
+        w = orch.add_profile("period_acc")
+        now = datetime.now(timezone.utc)
+
+        # Campaign without root startAt -> recovers earliest startAt from drops
+        p_multi = _make_campaign_payload(cid="c_multi", name="Multi Day", required_minutes=60)
+        del p_multi["startAt"]
+        p_multi["endAt"] = (now + timedelta(days=5, hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        p_multi["timeBasedDrops"][0]["startAt"] = (now - timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        c_multi = DropsCampaign(w, p_multi, {})
+
+        # <24h active campaign
+        p_urgent = _make_campaign_payload(cid="c_urgent", name="Urgent Camp", required_minutes=60)
+        p_urgent["startAt"] = (now - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        p_urgent["endAt"] = (now + timedelta(hours=5, minutes=20)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        c_urgent = DropsCampaign(w, p_urgent, {})
+
+        # Upcoming campaign
+        p_up = _make_campaign_payload(cid="c_up", name="Upcoming Camp", required_minutes=60)
+        p_up["startAt"] = (now + timedelta(days=3, hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        p_up["endAt"] = (now + timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        c_up = DropsCampaign(w, p_up, {})
+
+        # Expired campaign
+        p_exp = _make_campaign_payload(cid="c_exp", name="Expired Camp", required_minutes=60)
+        p_exp["startAt"] = (now - timedelta(days=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        p_exp["endAt"] = (now - timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        c_exp = DropsCampaign(w, p_exp, {})
+
+        w.inventory = [c_multi, c_urgent, c_up, c_exp]
+        bridge = DesktopBridge(orch, AsyncLoopThread())
+        state = bridge.get_state()
+        by_id = {c["id"]: c for c in state["campaigns"]}
+
+        self.assertIn("—", by_id["c_multi"]["period_text"])
+        self.assertEqual(by_id["c_multi"]["days_left"], 5)
+        self.assertEqual(by_id["c_multi"]["time_left_label"], "Осталось 5 дней")
+        self.assertEqual(by_id["c_multi"]["time_left_tone"], "")
+        self.assertIn("С ", by_id["c_multi"]["period_tooltip"])
+        self.assertIn(" по ", by_id["c_multi"]["period_tooltip"])
+        # Verify startAt was recovered from drop (2 days ago, not "now")
+        self.assertAlmostEqual(
+            c_multi.starts_at.timestamp(),
+            (now - timedelta(days=2)).timestamp(),
+            delta=5.0,
+        )
+
+        self.assertEqual(by_id["c_urgent"]["days_left"], 0)
+        self.assertEqual(by_id["c_urgent"]["time_left_tone"], "danger")
+        self.assertIn("5 ч", by_id["c_urgent"]["time_left_label"])
+
+        self.assertEqual(by_id["c_up"]["days_left"], 3)
+        self.assertEqual(by_id["c_up"]["time_left_tone"], "info")
+        self.assertEqual(by_id["c_up"]["time_left_label"], "Старт через 3 дня")
+
+        self.assertEqual(by_id["c_exp"]["days_left"], 0)
+        self.assertEqual(by_id["c_exp"]["time_left_tone"], "muted")
+        self.assertEqual(by_id["c_exp"]["time_left_label"], "Завершена")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

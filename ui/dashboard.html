@@ -1279,6 +1279,36 @@
       color: var(--text-faint);
     }
 
+    .campaign-schedule {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .campaign-period {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--text-faint);
+      min-width: 0;
+    }
+
+    .campaign-time-left {
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .campaign-time-left.warn { color: var(--warn); }
+    .campaign-time-left.danger { color: var(--danger); }
+    .campaign-time-left.info { color: var(--info); }
+    .campaign-time-left.muted { color: var(--text-faint); }
+
     /* Item Preview Modal */
     .modal-preview {
       max-width: 540px;
@@ -3081,7 +3111,7 @@
                     source_url: d.source_url || c.source_url || "",
                     benefits,
                     progressText: progressStr,
-                    endsAt: c.ends_at || "—",
+                    endsAt: c.period_tooltip || c.ends_at || "—",
                   });
                   const doneTag = d.is_claimed
                     ? `<span style="color:var(--ok); font-weight:500; white-space:nowrap;">Получено</span>`
@@ -3172,6 +3202,13 @@
                   <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-faint);">
                     <span>Профиль: ${escapeHtml(c.account)}</span>
                     <span class="num">${c.claimed_drops}/${c.total_drops} дропсов · ${pct}%</span>
+                  </div>
+                  <div class="campaign-schedule" title="${escapeHtml(c.period_tooltip || "")}">
+                    <span class="campaign-period">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
+                      <span class="num">Период: ${escapeHtml(c.period_text || c.ends_at || "—")}</span>
+                    </span>
+                    <span class="campaign-time-left${c.time_left_tone ? " " + escapeHtml(c.time_left_tone) : ""}">${escapeHtml(c.time_left_label || "")}</span>
                   </div>
                   <div class="progress-track">
                     <div class="progress-fill ${statusTone}" style="width:${pct}%"></div>
