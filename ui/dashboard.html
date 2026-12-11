@@ -955,6 +955,8 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
+      min-width: 0;
+      overflow: hidden;
       transition: border-color 140ms var(--ease);
     }
 
@@ -1132,6 +1134,7 @@
       flex-direction: column;
       gap: 8px;
       margin-top: 2px;
+      min-width: 0;
     }
 
     .drop-item {
@@ -1140,6 +1143,9 @@
       align-items: center;
       gap: 12px;
       width: 100%;
+      min-width: 0;
+      max-width: 100%;
+      overflow: hidden;
       padding: 10px 12px;
       border-radius: var(--r-md);
       border: 1px solid var(--border);
@@ -1163,12 +1169,15 @@
       align-items: center;
       flex-wrap: wrap;
       gap: 8px;
-      flex-shrink: 0;
+      flex: 0 1 auto;
+      max-width: 100%;
+      min-width: 0;
     }
 
     .drop-body {
-      flex: 1;
-      min-width: 150px;
+      flex: 1 1 180px;
+      min-width: 0;
+      max-width: 100%;
       display: flex;
       flex-direction: column;
       gap: 6px;
