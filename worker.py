@@ -307,6 +307,10 @@ class AccountWorker(WorkerTransportMixin, ChannelSelectorMixin):
         if self.running:
             return
         self._stop_event.clear()
+        self._state = State.IDLE
+        self._state_change.clear()
+        self._idle_status_key = "status_idle"
+        self._watching_restart.clear()
         self.last_error = ""
         self.status_text = self._t("status_starting")
         self._setup_file_logger()
@@ -324,6 +328,8 @@ class AccountWorker(WorkerTransportMixin, ChannelSelectorMixin):
                 await asyncio.wait_for(self._main_task, timeout=5)
             self._main_task = None
         await self.shutdown()
+        self._state = State.IDLE
+        self._state_change.clear()
         self.status_text = self._t("status_stopped")
         self.notify_ui_update()
 

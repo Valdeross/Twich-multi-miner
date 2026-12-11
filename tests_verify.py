@@ -2042,6 +2042,53 @@ class TestTwitchMultiMiner(unittest.TestCase):
         self.assertEqual(by_id["c_exp"]["time_left_tone"], "muted")
         self.assertEqual(by_id["c_exp"]["time_left_label"], "Завершена")
 
+    def test_worker_restart_after_stop_clears_exit_state(self) -> None:
+        from constants import State
+
+        async def run() -> None:
+            worker = self._make_worker("restart_acc")
+            inv_calls = 0
+
+            async def fake_auth() -> Any:
+                worker._auth_state.user_id = 12345
+                worker._auth_state.access_token = "tok_test"
+                return worker._auth_state
+
+            async def fake_inv() -> None:
+                nonlocal inv_calls
+                inv_calls += 1
+                worker.stop_nowait()
+
+            async def noop_async(*_args: Any, **_kwargs: Any) -> None:
+                return None
+
+            worker.get_auth = fake_auth  # type: ignore[method-assign]
+            worker.fetch_inventory = fake_inv  # type: ignore[method-assign]
+            worker.websocket.start = noop_async  # type: ignore[method-assign]
+            worker.websocket.stop = noop_async  # type: ignore[method-assign]
+            worker.websocket.add_topics = lambda *_a, **_k: None  # type: ignore[method-assign]
+
+            # First simulate previous stop() leaving State.EXIT
+            worker.stop_nowait()
+            self.assertEqual(worker._state, State.EXIT)
+
+            worker.start()
+            # Inside start(), _state must be reset from State.EXIT so change_state works
+            self.assertNotEqual(worker._state, State.EXIT)
+            assert worker._main_task is not None
+            await asyncio.wait_for(worker._main_task, timeout=3.0)
+            self.assertEqual(inv_calls, 1)
+
+            # Also verify async stop() clears State.EXIT so next run proceeds
+            await worker.stop()
+            self.assertNotEqual(worker._state, State.EXIT)
+            worker.start()
+            assert worker._main_task is not None
+            await asyncio.wait_for(worker._main_task, timeout=3.0)
+            self.assertEqual(inv_calls, 2)
+
+        asyncio.run(run())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
